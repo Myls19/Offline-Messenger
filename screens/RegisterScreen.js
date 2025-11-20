@@ -1,3 +1,4 @@
+// screens/RegisterScreen.js
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -11,10 +12,9 @@ import {
   ScrollView,
   Image,
 } from "react-native";
-import { useSQLiteContext } from "expo-sqlite";
 import * as ImagePicker from "expo-image-picker";
 
-export default function RegisterScreen({ onRegisterSuccess, onNavigateToLogin }) {
+export default function RegisterScreen({ navigation, db }) {
   const [formData, setFormData] = useState({
     fullName: "",
     username: "",
@@ -23,7 +23,6 @@ export default function RegisterScreen({ onRegisterSuccess, onNavigateToLogin })
     profilePhoto: null,
   });
   const [isLoading, setIsLoading] = useState(false);
-  const db = useSQLiteContext();
 
   useEffect(() => {
     (async () => {
@@ -32,338 +31,258 @@ export default function RegisterScreen({ onRegisterSuccess, onNavigateToLogin })
     })();
   }, []);
 
+  const updateForm = (field, value) =>
+    setFormData({ ...formData, [field]: value });
+
   const pickImageFromGallery = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.5,
-      });
-      if (!result.canceled) {
-        setFormData({ ...formData, profilePhoto: result.assets[0].uri });
-      }
-    } catch (error) {
-      Alert.alert("Error", "Failed to pick image");
-    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+    });
+    if (!result.canceled)
+      updateForm("profilePhoto", result.assets[0].uri);
   };
 
   const takeSelfie = async () => {
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.5,
-      });
-      if (!result.canceled) {
-        setFormData({ ...formData, profilePhoto: result.assets[0].uri });
-      }
-    } catch (error) {
-      Alert.alert("Error", "Failed to take photo");
-    }
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+    });
+    if (!result.canceled)
+      updateForm("profilePhoto", result.assets[0].uri);
   };
 
   const handleRegister = async () => {
-    if (!formData.fullName.trim()) {
-      Alert.alert("Error", "Please enter your full name");
-      return;
-    }
-    if (!formData.username.trim()) {
-      Alert.alert("Error", "Please enter a username");
-      return;
-    }
-    if (formData.username.trim().length < 3) {
-      Alert.alert("Error", "Username must be at least 3 characters");
-      return;
-    }
-    if (!formData.password) {
-      Alert.alert("Error", "Please enter a password");
-      return;
-    }
-    if (formData.password.length < 4) {
-      Alert.alert("Error", "Password must be at least 4 characters");
-      return;
-    }
-    if (formData.password !== formData.confirmPassword) {
-      Alert.alert("Error", "Passwords do not match");
-      return;
-    }
+    const { fullName, username, password, confirmPassword } = formData;
+
+    if (!fullName.trim()) return Alert.alert("Error", "Enter your full name.");
+    if (!username.trim()) return Alert.alert("Error", "Enter a username.");
+    if (username.trim().length < 3) return Alert.alert("Error", "Username too short.");
+    if (password.length < 4) return Alert.alert("Error", "Password too short.");
+    if (password !== confirmPassword) return Alert.alert("Error", "Passwords do not match.");
 
     setIsLoading(true);
+
     try {
-      const existingUser = await db.getFirstAsync(
+      const exists = await db.getFirstAsync(
         "SELECT id FROM users WHERE username = ?",
-        [formData.username.trim().toLowerCase()]
+        [username.trim().toLowerCase()]
       );
 
-      if (existingUser) {
-        Alert.alert("Error", "Username already exists. Please choose another.");
+      if (exists) {
+        Alert.alert("Error", "Username already exists.");
         setIsLoading(false);
         return;
       }
 
-      const tableInfo = await db.getAllAsync("PRAGMA table_info(users)");
-      const hasProfilePhoto = tableInfo.some((col) => col.name === "profilePhoto");
+      await db.runAsync(
+        "INSERT INTO users (username, password, fullName, profilePhoto) VALUES (?, ?, ?, ?)",
+        [
+          username.trim().toLowerCase(),
+          password,
+          fullName.trim(),
+          formData.profilePhoto || null,
+        ]
+      );
 
-      if (hasProfilePhoto) {
-        await db.runAsync(
-          "INSERT INTO users (username, password, fullName, profilePhoto) VALUES (?, ?, ?, ?)",
-          [
-            formData.username.trim().toLowerCase(),
-            formData.password,
-            formData.fullName.trim(),
-            formData.profilePhoto || null,
-          ]
-        );
-      } else {
-        await db.runAsync(
-          "INSERT INTO users (username, password, fullName) VALUES (?, ?, ?)",
-          [
-            formData.username.trim().toLowerCase(),
-            formData.password,
-            formData.fullName.trim(),
-          ]
-        );
-      }
-
-      Alert.alert("Success", "Account created successfully! You can now login.", [
-        { text: "OK", onPress: onRegisterSuccess },
+      Alert.alert("Success", "Account created!", [
+        { text: "OK", onPress: () => navigation.replace("Login") },
       ]);
     } catch (error) {
-      console.error("Registration error:", error);
-      Alert.alert("Error", "Failed to create account. Please try again.");
-    } finally {
-      setIsLoading(false);
+      Alert.alert("Error", "Registration failed.");
     }
-  };
 
-  const updateForm = (field, value) => {
-    setFormData({ ...formData, [field]: value });
+    setIsLoading(false);
   };
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.content}>
-          <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Register to start messaging</Text>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.logo}>✨</Text>
+        <Text style={styles.title}>Create Account</Text>
+        <Text style={styles.subtitle}>Join the community 💬</Text>
 
-          {/* Profile Photo Section */}
-          <View style={styles.photoSection}>
-            <Text style={styles.photoLabel}>Profile Photo (Optional)</Text>
-
-            <View style={styles.photoContainer}>
-              {formData.profilePhoto ? (
-                <Image
-                  source={{ uri: formData.profilePhoto }}
-                  style={styles.profilePhoto}
-                />
-              ) : (
-                <View style={styles.photoPlaceholder}>
-                  <Text style={styles.photoPlaceholderText}>Camera</Text>
-                </View>
-              )}
+        {/* Profile Photo */}
+        <TouchableOpacity onPress={() => {
+            Alert.alert("Select Option", "", [
+              { text: "📁 Gallery", onPress: pickImageFromGallery },
+              { text: "📸 Take Selfie", onPress: takeSelfie },
+              { text: "Cancel", style: "cancel" }
+            ]);
+        }}>
+          {formData.profilePhoto ? (
+            <Image source={{ uri: formData.profilePhoto }} style={styles.photo} />
+          ) : (
+            <View style={styles.photoPlaceholder}>
+              <Text style={styles.photoEmoji}>📷</Text>
             </View>
+          )}
+        </TouchableOpacity>
 
-            {/* Buttons now vertical */}
-            <View style={styles.photoButtons}>
-              <TouchableOpacity
-                style={styles.photoButton}
-                onPress={pickImageFromGallery}
-                disabled={isLoading}
-              >
-                <Text style={styles.photoButtonText}>Choose from Gallery</Text>
-              </TouchableOpacity>
+        {/* Form Inputs */}
+        <TextInput
+          style={styles.input}
+          placeholder="Full Name"
+          value={formData.fullName}
+          onChangeText={(t) => updateForm("fullName", t)}
+        />
 
-              <TouchableOpacity
-                style={styles.photoButton}
-                onPress={takeSelfie}
-                disabled={isLoading}
-              >
-                <Text style={styles.photoButtonText}>Take Selfie</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+        <TextInput
+          style={styles.input}
+          placeholder="Username"
+          value={formData.username}
+          autoCapitalize="none"
+          onChangeText={(t) => updateForm("username", t)}
+        />
 
-          {/* Form Fields */}
-          <TextInput
-            style={styles.input}
-            placeholder="Full Name"
-            value={formData.fullName}
-            onChangeText={(text) => updateForm("fullName", text)}
-            editable={!isLoading}
-          />
+        <TextInput
+          style={styles.input}
+          placeholder="Password"
+          secureTextEntry
+          value={formData.password}
+          onChangeText={(t) => updateForm("password", t)}
+        />
 
-          <TextInput
-            style={styles.input}
-            placeholder="Username"
-            value={formData.username}
-            onChangeText={(text) => updateForm("username", text)}
-            autoCapitalize="none"
-            editable={!isLoading}
-          />
+        <TextInput
+          style={styles.input}
+          placeholder="Confirm Password"
+          secureTextEntry
+          value={formData.confirmPassword}
+          onChangeText={(t) => updateForm("confirmPassword", t)}
+        />
 
-          <TextInput
-            style={styles.input}
-            placeholder="Password"
-            value={formData.password}
-            onChangeText={(text) => updateForm("password", text)}
-            secureTextEntry
-            editable={!isLoading}
-          />
+        {/* Register Button */}
+        <TouchableOpacity
+          style={[styles.button, isLoading && styles.disabled]}
+          onPress={handleRegister}
+          disabled={isLoading}
+        >
+          <Text style={styles.buttonText}>
+            {isLoading ? "Creating..." : "Register"}
+          </Text>
+        </TouchableOpacity>
 
-          <TextInput
-            style={styles.input}
-            placeholder="Confirm Password"
-            value={formData.confirmPassword}
-            onChangeText={(text) => updateForm("confirmPassword", text)}
-            secureTextEntry
-            editable={!isLoading}
-          />
-
-          <TouchableOpacity
-            style={[styles.button, isLoading && styles.buttonDisabled]}
-            onPress={handleRegister}
-            disabled={isLoading}
-          >
-            <Text style={styles.buttonText}>
-              {isLoading ? "Creating Account..." : "Register"}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={onNavigateToLogin}
-            disabled={isLoading}
-            style={styles.linkContainer}
-          >
-            <Text style={styles.linkText}>
-              Already have an account?{" "}
-              <Text style={styles.linkBold}>Login</Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {/* Link */}
+        <TouchableOpacity onPress={() => navigation.navigate("Login")}>
+          <Text style={styles.link}>
+            Already have an account? <Text style={styles.bold}>Login</Text>
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
+// ---------------- Styling ----------------
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#fff",
+  container: { 
+    flex: 1, 
+    backgroundColor: "#F4FFFC",
   },
-  scrollContent: {
-    flexGrow: 1,
-  },
+
   content: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 20,
+    paddingTop: 90,
+    paddingBottom: 60,
+    alignItems: "center",
+    paddingHorizontal: 28,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#007AFF",
-    textAlign: "center",
+
+  logo: {
+    fontSize: 55,
     marginBottom: 8,
   },
+
+  title: {
+    fontSize: 30,
+    fontWeight: "900",
+    color: "#00B3E6",
+    marginBottom: 4,
+  },
+
   subtitle: {
-    fontSize: 16,
+    fontSize: 15,
     color: "#666",
+    marginBottom: 28,
     textAlign: "center",
-    marginBottom: 20,
+    width: "90%",
   },
-  photoSection: {
-    alignItems: "center",
-    marginBottom: 20,
-    padding: 15,
-    backgroundColor: "#f9f9f9",
-    borderRadius: 10,
-  },
-  photoLabel: {
-    fontSize: 14,
-    color: "#666",
-    marginBottom: 15,
-  },
-  photoContainer: {
-    marginBottom: 15,
-  },
-  profilePhoto: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+
+  photo: {
+    width: 125,
+    height: 125,
+    borderRadius: 65,
+    borderColor: "#00F2C8",
     borderWidth: 3,
-    borderColor: "#007AFF",
+    marginBottom: 16,
+    backgroundColor: "#FFFFFF",
+    elevation: 4,
   },
+
   photoPlaceholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "#ddd",
+    width: 125,
+    height: 125,
+    backgroundColor: "#D9FFF4",
+    borderRadius: 65,
     justifyContent: "center",
     alignItems: "center",
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: "#B9FFE9",
+    elevation: 3,
   },
-  photoPlaceholderText: {
-    fontSize: 16,
-    color: "#555",
+
+  photoEmoji: { 
+    fontSize: 40,
   },
-  // ✅ Vertical layout for buttons
-  photoButtons: {
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 10,
-    width: "100%",
-  },
-  photoButton: {
-    backgroundColor: "#007AFF",
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: "center",
-    width: "80%",
-  },
-  photoButtonText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
-  },
+
   input: {
-    height: 50,
-    borderColor: "#ddd",
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 15,
+    width: "92%",
+    height: 55,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 28,
+    paddingHorizontal: 18,
+    borderWidth: 2,
+    borderColor: "#B7FFF0",
     marginBottom: 15,
-    fontSize: 16,
+    fontSize: 15,
+    color: "#003C33",
   },
+
   button: {
-    backgroundColor: "#007AFF",
-    height: 50,
-    borderRadius: 8,
+    width: "92%",
+    height: 55,
+    backgroundColor: "#00F2C8",
+    alignItems: "center",
     justifyContent: "center",
-    alignItems: "center",
+    borderRadius: 28,
     marginTop: 10,
+    elevation: 4,
   },
-  buttonDisabled: {
-    backgroundColor: "#999",
+
+  disabled: {
+    backgroundColor: "#9DEBDD",
   },
+
   buttonText: {
-    color: "#fff",
     fontSize: 18,
-    fontWeight: "600",
+    fontWeight: "800",
+    color: "#003B31",
   },
-  linkContainer: {
-    marginTop: 20,
-    alignItems: "center",
+
+  link: {
+    marginTop: 22,
+    color: "#555",
+    fontSize: 15,
   },
-  linkText: {
-    color: "#666",
-    fontSize: 14,
-  },
-  linkBold: {
-    color: "#007AFF",
-    fontWeight: "600",
+
+  bold: {
+    color: "#00A8E8",
+    fontWeight: "900",
   },
 });

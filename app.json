@@ -1,38 +1,36 @@
 {
   "expo": {
-    "name": "offline-messenger",
+    "name": "Vallentos_M",
     "slug": "offline-messenger",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/myls.png",
-    "userInterfaceStyle": "light",
-    "main": "node_modules/expo/AppEntry.js",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "automatic",
     "splash": {
-      "image": "./assets/images/myls.png",
-      "resizeMode": "contain",
+      "image": "../assets/images/splash-icon.png",
+      "resizeMode": "cover",
       "backgroundColor": "#007AFF"
-    },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.yourname.offlinemessenger"
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "foregroundImage": "../assets/images/adaptive-icon.png",
         "backgroundColor": "#007AFF"
       },
-      "package": "com.yourname.offlinemessenger"
+      "package": "com.vallentos_m_finalproject"
+    },
+    "ios": {
+      "bundleIdentifier": "com.vallentos.m_finalproject"
     },
     "web": {
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "../assets/images/favicon.png"
     },
     "extra": {
       "eas": {
-        "projectId": "e2915198-5fcd-4ca3-88fb-e6eb9d651c12"
+        "projectId": "bd53fede-6040-4b28-aa80-39382bed5115"
       }
-    }
+    },
+    "plugins": [
+      "expo-sqlite"
+    ]
   }
 }

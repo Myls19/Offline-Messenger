@@ -1,5 +1,5 @@
 // screens/ChatScreen.js
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
@@ -10,140 +10,127 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
-} from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
+  Modal,
+} from "react-native";
 
-export default function ChatScreen({ currentUser, chatUser, onBack }) {
+export default function ChatScreen({ navigation, route }) {
+  const { currentUser, chatUser, db } = route.params;
+
   const [messages, setMessages] = useState([]);
-  const [inputText, setInputText] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const flatListRef = useRef(null);
-  const db = useSQLiteContext();
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showImageModal, setShowImageModal] = useState(false);
+
+  const flatRef = useRef(null);
 
   useEffect(() => {
-    loadMessages();
-    markMessagesAsRead();
-    
-    // Poll for new messages every 2 seconds
-    const interval = setInterval(() => {
-      loadMessages();
-    }, 2000);
+    if (!currentUser || !chatUser) {
+      navigation.replace("Home");
+      return;
+    }
 
+    loadMessages();
+    markRead();
+
+    const interval = setInterval(() => loadMessages(), 1500);
     return () => clearInterval(interval);
   }, []);
 
   const loadMessages = async () => {
     try {
-      const results = await db.getAllAsync(
-        `SELECT * FROM messages 
+      const list = await db.getAllAsync(
+        `SELECT * FROM messages
          WHERE (senderId = ? AND receiverId = ?) 
-            OR (senderId = ? AND receiverId = ?)
+         OR (senderId = ? AND receiverId = ?)
          ORDER BY timestamp ASC`,
         [currentUser.id, chatUser.id, chatUser.id, currentUser.id]
       );
-      setMessages(results);
-    } catch (error) {
-      console.error('Error loading messages:', error);
+      setMessages(list);
+    } catch (err) {
+      console.log("Chat loadMessages error:", err);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
-  const markMessagesAsRead = async () => {
+  const markRead = async () => {
     try {
       await db.runAsync(
-        `UPDATE messages 
-         SET isRead = 1 
+        `UPDATE messages SET isRead = 1 
          WHERE senderId = ? AND receiverId = ? AND isRead = 0`,
         [chatUser.id, currentUser.id]
       );
-    } catch (error) {
-      console.error('Error marking messages as read:', error);
-    }
+    } catch {}
   };
 
-  const sendMessage = async () => {
-    if (!inputText.trim()) return;
+  const send = async () => {
+    if (!text.trim()) return;
 
     try {
       await db.runAsync(
-        'INSERT INTO messages (senderId, receiverId, message) VALUES (?, ?, ?)',
-        [currentUser.id, chatUser.id, inputText.trim()]
+        `INSERT INTO messages (senderId, receiverId, message, timestamp, isRead)
+         VALUES (?, ?, ?, datetime('now','localtime'), 0)`,
+        [currentUser.id, chatUser.id, text.trim()]
       );
 
-      setInputText('');
+      setText("");
       await loadMessages();
-      
-      // Scroll to bottom
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
-    } catch (error) {
-      console.error('Error sending message:', error);
+      setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 80);
+    } catch (err) {
+      console.log("Send error:", err);
     }
   };
 
-  const formatTime = (timestamp) => {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const formatTime = (ts) => {
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  const formatDate = (timestamp) => {
-    const date = new Date(timestamp);
+  const formatDate = (ts) => {
+    const d = new Date(ts);
     const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
 
-    if (date.toDateString() === today.toDateString()) {
-      return 'Today';
-    } else if (date.toDateString() === yesterday.toDateString()) {
-      return 'Yesterday';
-    } else {
-      return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    }
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
   };
 
-  const renderMessage = ({ item, index }) => {
-    const isOwnMessage = item.senderId === currentUser.id;
-    const prevMessage = index > 0 ? messages[index - 1] : null;
-    const showDateHeader = !prevMessage || 
-      formatDate(item.timestamp) !== formatDate(prevMessage.timestamp);
+  // 🔥 Identify last message YOU sent
+  const lastMyMessageId =
+    messages.filter((m) => m.senderId === currentUser.id).slice(-1)[0]?.id || null;
+
+  const renderItem = ({ item, index }) => {
+    const isMe = item.senderId === currentUser.id;
+    const prev = index > 0 ? messages[index - 1] : null;
+    const showDate = !prev || formatDate(prev.timestamp) !== formatDate(item.timestamp);
+
+    const isLastMyMessage = isMe && item.id === lastMyMessageId;
 
     return (
       <>
-        {showDateHeader && (
-          <View style={styles.dateHeader}>
+        {showDate && (
+          <View style={styles.dateWrap}>
             <Text style={styles.dateText}>{formatDate(item.timestamp)}</Text>
           </View>
         )}
-        <View
-          style={[
-            styles.messageContainer,
-            isOwnMessage ? styles.ownMessage : styles.otherMessage,
-          ]}
-        >
-          <View
-            style={[
-              styles.messageBubble,
-              isOwnMessage ? styles.ownBubble : styles.otherBubble,
-            ]}
-          >
-            <Text
-              style={[
-                styles.messageText,
-                isOwnMessage ? styles.ownText : styles.otherText,
-              ]}
-            >
+
+        <View style={[styles.row, isMe ? styles.rowMe : styles.rowThem]}>
+          <View style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleThem]}>
+            <Text style={[styles.msgText, isMe ? styles.msgMe : styles.msgThem]}>
               {item.message}
             </Text>
-            <Text
-              style={[
-                styles.timeText,
-                isOwnMessage ? styles.ownTimeText : styles.otherTimeText,
-              ]}
-            >
+            <Text style={[styles.msgTime, isMe ? styles.timeMe : styles.timeThem]}>
               {formatTime(item.timestamp)}
             </Text>
+
+            {/* 👀 SEEN / UNREAD STATUS */}
+            {isLastMyMessage && (
+              <Text style={styles.msgStatus}>
+                {item.isRead ? "Seen" : "Unread"}
+              </Text>
+            )}
           </View>
         </View>
       </>
@@ -151,223 +138,261 @@ export default function ChatScreen({ currentUser, chatUser, onBack }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-    >
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      
+      {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
-          <Text style={styles.backText}>←</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()}>
+          <Text style={styles.back}>⬅</Text>
         </TouchableOpacity>
-        {chatUser.profilePhoto ? (
-          <Image 
-            source={{ uri: chatUser.profilePhoto }} 
-            style={styles.avatar}
-          />
-        ) : (
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {chatUser.fullName.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-        )}
-        <Text style={styles.headerTitle}>{chatUser.fullName}</Text>
+
+        <TouchableOpacity onPress={() => setShowImageModal(true)}>
+          {chatUser.profilePhoto ? (
+            <Image source={{ uri: chatUser.profilePhoto }} style={styles.headerAvatar} />
+          ) : (
+            <View style={styles.headerAvatar}>
+              <Text style={styles.headerLetter}>{chatUser.fullName[0]}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        <Text style={styles.headerName}>{chatUser.fullName}</Text>
       </View>
 
-      <FlatList
-        ref={flatListRef}
-        data={messages}
-        renderItem={renderMessage}
-        keyExtractor={(item) => item.id.toString()}
-        style={styles.messagesList}
-        contentContainerStyle={styles.messagesContent}
-        onContentSizeChange={() =>
-          flatListRef.current?.scrollToEnd({ animated: true })
-        }
-        ListEmptyComponent={
-          !isLoading && (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No messages yet</Text>
-              <Text style={styles.emptySubtext}>
-                Send a message to start the conversation!
-              </Text>
+      {/* IMAGE ZOOM */}
+      <Modal visible={showImageModal} transparent animationType="fade">
+        <TouchableOpacity style={styles.modalContainer} onPress={() => setShowImageModal(false)}>
+          {chatUser.profilePhoto ? (
+            <Image source={{ uri: chatUser.profilePhoto }} style={styles.modalImage} />
+          ) : (
+            <View style={styles.modalPlaceholder}>
+              <Text style={styles.modalInitial}>{chatUser.fullName[0]}</Text>
             </View>
-          )
-        }
+          )}
+        </TouchableOpacity>
+      </Modal>
+
+      {/* MESSAGES */}
+      <FlatList
+        ref={flatRef}
+        data={messages}
+        keyExtractor={(item) => item.id.toString()}
+        renderItem={renderItem}
+        contentContainerStyle={styles.list}
+        onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: true })}
       />
 
-      <View style={styles.inputContainer}>
+      {/* INPUT */}
+      <View style={styles.inputRow}>
         <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder="Message..."
+          placeholderTextColor="#999"
           style={styles.input}
-          placeholder="Type a message..."
-          value={inputText}
-          onChangeText={setInputText}
           multiline
-          maxLength={1000}
         />
-        <TouchableOpacity
-          style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]}
-          onPress={sendMessage}
-          disabled={!inputText.trim()}
-        >
-          <Text style={styles.sendButtonText}>Send</Text>
+        <TouchableOpacity onPress={send} disabled={!text.trim()} style={[styles.sendBtn, !text.trim() && styles.disabledSend]}>
+          <Text style={styles.sendText}>➤</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
+/* -------------------- STYLES -------------------- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0d0d0d', // dark background
+    backgroundColor: "#0F1A1A", // deep futuristic green-black
   },
+
+  /* ---------------- HEADER ---------------- */
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1a1a1a',
-    padding: 15,
-    paddingTop: 50,
-    borderBottomWidth: 1,
-    borderBottomColor: '#222',
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: 55,
+    paddingBottom: 18,
+    paddingHorizontal: 18,
+    backgroundColor: "linear-gradient(135deg, #00FFC6, #009F8C)",
+    borderBottomLeftRadius: 40,
+    borderBottomRightRadius: 40,
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 20,
+    elevation: 12,
   },
-  backButton: {
-    marginRight: 15,
-    padding: 5,
-  },
-  backText: {
-    color: '#fff',
-    fontSize: 28,
-    fontWeight: '300',
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#333',
-    justifyContent: 'center',
-    alignItems: 'center',
+
+  back: {
+    fontSize: 24,
     marginRight: 12,
+    color: "#003B35",
+    fontWeight: "800",
   },
-  avatarText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
+
+  headerAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 30,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+    borderWidth: 2,
+    borderColor: "rgba(0,255,198,0.45)",
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
+
+  headerLetter: {
+    fontSize: 23,
+    fontWeight: "900",
+    color: "#E0FFFA",
   },
-  messagesList: {
-    flex: 1,
+
+  headerName: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: "#C8FFF5",
+    letterSpacing: 1,
   },
-  messagesContent: {
-    padding: 10,
-    flexGrow: 1,
-  },
-  dateHeader: {
-    alignItems: 'center',
-    marginVertical: 10,
-  },
+
+  /* ---------------- LIST ---------------- */
+  list: { padding: 14, paddingBottom: 100 },
+
+  dateWrap: { alignItems: "center", marginVertical: 12 },
+
   dateText: {
-    backgroundColor: '#222',
-    color: '#aaa',
-    fontSize: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 10,
+    backgroundColor: "rgba(0,255,198,0.15)",
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+    borderRadius: 20,
+    fontWeight: "700",
+    color: "#A2FFF0",
+    letterSpacing: 1,
   },
-  messageContainer: {
-    marginVertical: 4,
-    maxWidth: '75%',
+
+  /* ---------------- BUBBLES ---------------- */
+  row: { maxWidth: "80%", marginVertical: 6 },
+  rowMe: { alignSelf: "flex-end" },
+  rowThem: { alignSelf: "flex-start" },
+
+  bubble: {
+    borderRadius: 25,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 10,
+    elevation: 5,
   },
-  ownMessage: {
-    alignSelf: 'flex-end',
+
+  bubbleMe: {
+    backgroundColor: "rgba(0,255,198,0.25)",
+    borderBottomRightRadius: 5,
+    backdropFilter: "blur(8px)",
   },
-  otherMessage: {
-    alignSelf: 'flex-start',
+
+  bubbleThem: {
+    backgroundColor: "rgba(255,255,255,0.11)",
+    borderWidth: 1,
+    borderColor: "rgba(0,255,198,0.2)",
+    borderBottomLeftRadius: 5,
+    backdropFilter: "blur(6px)",
   },
-  messageBubble: {
-    padding: 10,
-    borderRadius: 16,
-  },
-  ownBubble: {
-    backgroundColor: '#007AFF',
-    borderBottomRightRadius: 4,
-  },
-  otherBubble: {
-    backgroundColor: '#1f1f1f',
-    borderBottomLeftRadius: 4,
-  },
-  messageText: {
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  ownText: {
-    color: '#fff',
-  },
-  otherText: {
-    color: '#e5e5e5',
-  },
-  timeText: {
+
+  msgText: { fontSize: 16 },
+  msgMe: { color: "#E8FFFA" },
+  msgThem: { color: "#C8FFF5" },
+
+  msgTime: {
     fontSize: 11,
-    marginTop: 4,
+    marginTop: 5,
+    opacity: 0.7,
   },
-  ownTimeText: {
-    color: 'rgba(255, 255, 255, 0.7)',
-    textAlign: 'right',
+  timeMe: { color: "#A7FFF1", textAlign: "right" },
+  timeThem: { color: "#7AD5C9" },
+
+  msgStatus: {
+    fontSize: 11,
+    marginTop: 3,
+    textAlign: "right",
+    color: "#6FFFE1",
+    opacity: 0.7,
+    fontStyle: "italic",
   },
-  otherTimeText: {
-    color: '#888',
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    padding: 10,
-    backgroundColor: '#1a1a1a',
+
+  /* ---------------- INPUT ---------------- */
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    padding: 12,
     borderTopWidth: 1,
-    borderTopColor: '#222',
+    borderColor: "rgba(0,255,198,0.22)",
+    backdropFilter: "blur(15px)",
   },
+
   input: {
     flex: 1,
-    backgroundColor: '#2a2a2a',
-    borderRadius: 20,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: '#fff',
-    maxHeight: 100,
-  },
-  sendButton: {
-    backgroundColor: '#007AFF',
-    borderRadius: 20,
+    backgroundColor: "rgba(0,255,198,0.15)",
+    borderRadius: 30,
     paddingHorizontal: 20,
-    justifyContent: 'center',
-    marginLeft: 8,
+    paddingVertical: 12,
+    fontSize: 17,
+    maxHeight: 140,
+    color: "#DFFFF7",
+    borderWidth: 1,
+    borderColor: "rgba(0,255,198,0.35)",
   },
-  sendButtonDisabled: {
-    backgroundColor: '#444',
+
+  sendBtn: {
+    backgroundColor: "#00FFC6",
+    marginLeft: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 30,
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 12,
+    elevation: 8,
   },
-  sendButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+
+  disabledSend: {
+    backgroundColor: "rgba(0,255,198,0.35)",
   },
-  emptyContainer: {
+
+  sendText: { color: "#003630", fontWeight: "900", fontSize: 18 },
+
+  /* ---------------- MODAL ---------------- */
+  modalContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 60,
+    backgroundColor: "rgba(0, 20, 20, 0.9)",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  emptyText: {
-    fontSize: 18,
-    color: '#aaa',
-    marginBottom: 8,
+
+  modalImage: {
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    borderWidth: 4,
+    borderColor: "#00FFC6",
   },
-  emptySubtext: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
+
+  modalPlaceholder: {
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: "rgba(0,255,198,0.3)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  modalInitial: {
+    fontSize: 110,
+    fontWeight: "900",
+    color: "#EFFFFA",
   },
 });

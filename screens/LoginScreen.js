@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -8,106 +8,71 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-} from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
+} from "react-native";
 
-export default function LoginScreen({ onLogin, onNavigateToRegister }) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+export default function LoginScreen({ navigation, db }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const db = useSQLiteContext();
 
   const handleLogin = async () => {
     if (!username.trim() || !password.trim()) {
-      Alert.alert('Error', 'Please enter username and password');
+      Alert.alert("Error", "Please enter username and password");
       return;
     }
 
     setIsLoading(true);
+
     try {
       const user = await db.getFirstAsync(
-        'SELECT * FROM users WHERE username = ? AND password = ?',
+        "SELECT * FROM users WHERE username = ? AND password = ?",
         [username.trim().toLowerCase(), password]
       );
 
       if (user) {
-        Alert.alert('Success', `Welcome back, ${user.fullName}!`);
-        onLogin(user);
+        Alert.alert("Success", `Welcome back, ${user.fullName}!`);
+
+        // 🔥 FIX: Prevent going back to previous logged-in user
+        navigation.reset({
+          index: 0,
+          routes: [{ name: "Home", params: { currentUser: user, db } }],
+        });
       } else {
-        Alert.alert('Error', 'Invalid username or password');
+        Alert.alert("Error", "Invalid username or password");
       }
     } catch (error) {
-      console.error('Login error:', error);
-      Alert.alert('Error', 'Failed to login. Please try again.');
-    } finally {
-      setIsLoading(false);
+      Alert.alert("Error", "Login failed.");
+      console.log("Login Error:", error);
     }
-  };
 
-  // DELETE ALL DATA FUNCTION
-  const deleteAllData = async () => {
-    Alert.alert(
-      '⚠️ DELETE ALL DATA',
-      'This will permanently delete ALL users and messages. Are you sure?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'DELETE EVERYTHING',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              // Delete all messages
-              await db.runAsync('DELETE FROM messages');
-              // Delete all users
-              await db.runAsync('DELETE FROM users');
-              // Reset auto-increment
-              await db.runAsync('DELETE FROM sqlite_sequence WHERE name="users"');
-              await db.runAsync('DELETE FROM sqlite_sequence WHERE name="messages"');
-              
-              Alert.alert(
-                '✅ Success',
-                'All users and messages have been deleted!',
-                [{ text: 'OK' }]
-              );
-              
-              console.log('✅ All data deleted successfully');
-            } catch (error) {
-              console.error('Delete error:', error);
-              Alert.alert('Error', 'Failed to delete data: ' + error.message);
-            }
-          },
-        },
-      ]
-    );
+    setIsLoading(false);
   };
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <View style={styles.content}>
+        <Text style={styles.logo}>💬</Text>
         <Text style={styles.title}>Offline Messenger</Text>
-        <Text style={styles.subtitle}>Login to your account</Text>
+        <Text style={styles.subtitle}>Welcome back 👋</Text>
 
         <TextInput
           style={styles.input}
           placeholder="Username"
+          autoCapitalize="none"
           value={username}
           onChangeText={setUsername}
-          autoCapitalize="none"
           editable={!isLoading}
         />
 
         <TextInput
           style={styles.input}
           placeholder="Password"
+          secureTextEntry
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
           editable={!isLoading}
         />
 
@@ -117,103 +82,99 @@ export default function LoginScreen({ onLogin, onNavigateToRegister }) {
           disabled={isLoading}
         >
           <Text style={styles.buttonText}>
-            {isLoading ? 'Logging in...' : 'Login'}
+            {isLoading ? "Logging in..." : "Login"}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={onNavigateToRegister}
-          disabled={isLoading}
+          onPress={() => navigation.navigate("Register")}
           style={styles.linkContainer}
         >
           <Text style={styles.linkText}>
             Don't have an account? <Text style={styles.linkBold}>Register</Text>
           </Text>
         </TouchableOpacity>
-
-        {/* DELETE ALL DATA BUTTON */}
-        <TouchableOpacity
-          style={styles.deleteAllButton}
-          onPress={deleteAllData}
-          disabled={isLoading}
-        >
-          <Text style={styles.deleteAllText}>🗑️ Delete All Data</Text>
-        </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
+// -------------------- New Bubble UI Styling --------------------
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: "#F9FFFE",
   },
+
   content: {
     flex: 1,
-    justifyContent: 'center',
-    padding: 20,
+    justifyContent: "center",
+    padding: 25,
+    alignItems: "center",
+    gap: 18,
   },
+
+  logo: {
+    fontSize: 50,
+    marginBottom: 5,
+  },
+
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#007AFF',
-    textAlign: 'center',
-    marginBottom: 8,
+    fontSize: 28,
+    fontWeight: "900",
+    color: "#00A8E8",
+    textAlign: "center",
   },
+
   subtitle: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-    marginBottom: 40,
+    textAlign: "center",
+    color: "#666",
+    fontSize: 15,
+    marginBottom: 10,
   },
+
   input: {
-    height: 50,
-    borderColor: '#ddd',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 15,
-    marginBottom: 15,
-    fontSize: 16,
+    width: "90%",
+    height: 55,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "#A0FFE6",
+    borderRadius: 30,
+    paddingHorizontal: 18,
+    fontSize: 15,
   },
+
   button: {
-    backgroundColor: '#007AFF',
-    height: 50,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: "90%",
+    backgroundColor: "#00F5C6",
+    height: 55,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 30,
+    elevation: 3,
+  },
+
+  buttonDisabled: {
+    backgroundColor: "#9DEADB",
+  },
+
+  buttonText: {
+    color: "#003E32",
+    fontSize: 18,
+    fontWeight: "700",
+  },
+
+  linkContainer: {
     marginTop: 10,
   },
-  buttonDisabled: {
-    backgroundColor: '#999',
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  linkContainer: {
-    marginTop: 20,
-    alignItems: 'center',
-  },
+
   linkText: {
-    color: '#666',
-    fontSize: 14,
+    color: "#444",
+    fontSize: 15,
   },
+
   linkBold: {
-    color: '#007AFF',
-    fontWeight: '600',
-  },
-  deleteAllButton: {
-    marginTop: 40,
-    padding: 15,
-    backgroundColor: '#FF3B30',
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  deleteAllText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    color: "#00A8E8",
+    fontWeight: "900",
   },
 });

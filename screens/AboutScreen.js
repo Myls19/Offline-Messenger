@@ -1,108 +1,164 @@
-import React from 'react';
-import { View, Text, Image, StyleSheet, ScrollView } from 'react-native';
-import { MotiView } from 'moti';
+import React, { useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView } from "react-native";
 
-const AboutScreen = () => {
+export default function AboutScreen() {
+  const [showInfo, setShowInfo] = useState(false);
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      
-      {/* Animated Title */}
-      <MotiView
-        from={{ opacity: 0, translateY: -20 }}
-        animate={{ opacity: 1, translateY: 0 }}
-        transition={{ type: 'timing', duration: 500 }}
+
+      <Text style={styles.title}>ℹ️ About This App</Text>
+
+      <Text style={styles.description}>
+      This project demonstrates how users can communicate through an offline peer-to-peer messaging network. 
+      All messages are transferred directly between devices and saved locally, allowing conversations to continue and be preserved even when no internet connection is available.
+      </Text>
+
+      <TouchableOpacity 
+        style={styles.btn}
+        onPress={() => setShowInfo(!showInfo)}
+        activeOpacity={0.7}
       >
-        <Text style={styles.title}>About Me</Text>
-      </MotiView>
-
-      {/* Animated Profile Card */}
-      <MotiView
-        style={styles.card}
-        from={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: 'timing', duration: 700, delay: 200 }}
-      >
-        {/* Profile Picture */}
-        <MotiView
-          from={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: 'timing', duration: 600, delay: 250 }}
-        >
-          <Image
-            style={styles.profileImage}
-            source={{
-              uri: 'https://via.placeholder.com/150',
-            }}
-          />
-        </MotiView>
-
-        {/* Full Name */}
-        <Text style={styles.label}>Full Name</Text>
-        <Text style={styles.value}>Vallentos, Myla Dapar</Text>
-
-        {/* Bio */}
-        <Text style={styles.label}>Bio</Text>
-        <Text style={styles.value}>
-          I'm "ECCENDENTESIAST and PISTANTHROPHOBIA" person. I'm a person who hides pain behind my smile. A person who pretend to be happy on the outside even I'm secretly struggling internally. And also I'm a person who fear of trusting people.
+        <Text style={styles.btnText}>
+          {showInfo ? "Hide Details ▲" : "About the Developer ▼"}
         </Text>
+      </TouchableOpacity>
 
-        {/* Address */}
-        <Text style={styles.label}>Address</Text>
-        <Text style={styles.value}>Purok 4 Lungsodaan, Mabini, Bohol</Text>
+      {showInfo && (
+        <View style={styles.infoBox}>
 
-        {/* Extra Info */}
-        <Text style={styles.label}>More Information</Text>
-        <Text style={styles.value}>
-          Feel free to connect with me for such a wonderful and functiong advices.
-        </Text>
-      </MotiView>
+          <Image source={require("../assets/images/myls.png")} style={styles.profileImg}/>
+
+          <Text style={styles.label}>Author / Submitted by:</Text>
+          <Text style={styles.value}>Myla D. Vallentos</Text>
+
+          <Text style={styles.label}>Submitted To:</Text>
+          <Text style={styles.value}>Jay Ian Camelotes</Text>
+
+          <Text style={styles.label}>About Me:</Text>
+          <Text style={styles.bio}>
+            I'm "ECCENDENTESIAST and PISTANTHROPHOBIA" person. 
+            I'm a person who hides pain behind my smile. 
+            A person who pretend to be happy on the outside even I'm secretly struggling internally. 
+            And also I'm a person who fear of trusting people.</Text>
+
+          <Text style={styles.label}>Address:</Text>
+          <Text style={styles.value}>Purok 4, Lungsodaan, Mabini, Bohol, Philippines</Text>
+
+        </View>
+      )}
+
     </ScrollView>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    padding: 20,
-    alignItems: 'center',
-    backgroundColor: '#f4f6f9',
+    flexGrow: 1,
+    backgroundColor: "#0F1A1A", // deep luxury dark-green
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    paddingBottom: 50,
   },
+
+  /* ---------------- TITLE ---------------- */
   title: {
-    fontSize: 30,
-    fontWeight: 'bold',
+    fontSize: 32,
+    fontWeight: "900",
+    color: "#C6FFF2",
+    marginBottom: 10,
+    textAlign: "center",
+    letterSpacing: 1,
+  },
+
+  description: {
+    fontSize: 16,
+    color: "#9EF5E6",
+    textAlign: "center",
     marginBottom: 25,
-    color: '#1a1a1a',
-  },
-  card: {
-    width: '100%',
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  profileImage: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    alignSelf: 'center',
-    marginBottom: 25,
-    borderWidth: 3,
-    borderColor: '#1e88e5',
-  },
-  label: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    marginTop: 15,
-    color: '#333',
-  },
-  value: {
-    fontSize: 15,
-    color: '#555',
-    marginTop: 5,
+    width: "85%",
+    opacity: 0.8,
     lineHeight: 22,
   },
-});
 
-export default AboutScreen;
+  /* ---------------- BUTTON ---------------- */
+  btn: {
+    backgroundColor: "rgba(0,255,198,0.25)",
+    paddingVertical: 15,
+    borderRadius: 22,
+    alignItems: "center",
+    width: "85%",
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: "rgba(0,255,198,0.4)",
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.25,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 12,
+  },
+
+  btnText: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#DFFFF7",
+    letterSpacing: 0.5,
+  },
+
+  /* ---------------- INFO CARD ---------------- */
+  infoBox: {
+    backgroundColor: "rgba(255,255,255,0.08)", // soft glass frost
+    padding: 26,
+    borderRadius: 22,
+    width: "100%",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(0,255,198,0.30)",
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.15,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 15,
+  },
+
+  /* ---------------- PROFILE IMAGE ---------------- */
+  profileImg: {
+    width: 150,
+    height: 150,
+    borderRadius: 80,
+    marginBottom: 20,
+    borderWidth: 3,
+    borderColor: "rgba(0,255,198,0.5)",
+    shadowColor: "#00FFC6",
+    shadowOpacity: 0.4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 18,
+  },
+
+  /* ---------------- LABELS ---------------- */
+  label: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#9FFFEA",
+    alignSelf: "flex-start",
+    marginTop: 6,
+  },
+
+  value: {
+    fontSize: 16,
+    color: "#E2FFF9",
+    marginBottom: 10,
+    alignSelf: "flex-start",
+    opacity: 0.85,
+  },
+
+  bio: {
+    fontSize: 15,
+    marginTop: 8,
+    color: "#B4FFF0",
+    textAlign: "justify",
+    alignSelf: "flex-start",
+    marginBottom: 18,
+    lineHeight: 21,
+    opacity: 0.75,
+  },
+});
